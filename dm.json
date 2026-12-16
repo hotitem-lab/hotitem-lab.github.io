@@ -1,7 +1,7 @@
 {
   "api_version": "v26.0",
   "keywords": ["링크", "link", "정보", "구매", "어디"],
-  "links_page": "https://kim-seo-in.github.io/hotitem-links/",
+  "links_page": "https://hotitem-lab.github.io/",
   "message": "댓글 감사해요! {no}번 상품 링크예요 👉 {link}\n\n다른 상품은 번호로 여기서 찾을 수 있어요: {page}\n이 메시지는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.",
   "message_no_item": "댓글 감사해요! 영상 속 상품 번호로 여기서 찾을 수 있어요 👉 {page}\n이 메시지는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.",
   "max_media": 30,
