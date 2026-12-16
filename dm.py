@@ -1,7 +1,7 @@
 """인스타 댓글 자동 DM: 최근 7일 게시물에 키워드 댓글이 달리면 그 영상의 상품 링크를 DM(비공개 답장)으로 보낸다.
 GitHub Actions가 10분마다 실행. 필요한 비밀값: IG_TOKEN (Meta 앱에서 만든 시스템 사용자 토큰, 또는 인스타 로그인 토큰)
 토큰은 7일마다 자동 연장해서 token.enc 에 암호화해 둔다 (열쇠는 IG_TOKEN 비밀값)."""
-import datetime as dt,hashlib,json,os,pathlib,re,subprocess,sys,time,urllib.error,urllib.parse,urllib.request
+import datetime as dt,hashlib,random,json,os,pathlib,re,subprocess,sys,time,urllib.error,urllib.parse,urllib.request
 R=pathlib.Path(__file__).parent; C=json.loads((R/"dm.json").read_text("utf-8")); ST=R/"state.json"; TK=R/"token.enc"
 G=f"https://graph.instagram.com/{C['api_version']}"; FB=f"https://graph.facebook.com/{C['api_version']}"; UTC=dt.timezone.utc
 def now(): return dt.datetime.now(UTC)
@@ -68,11 +68,16 @@ def run():
     L=links(); cut=now()-dt.timedelta(days=7); sent=0
     for m in all_pages(f"/{uid}/media",tok,{"fields":"id,caption,timestamp","limit":25},C["max_media"]):
         if dt.datetime.fromisoformat(m["timestamp"].replace("+0000","+00:00"))<cut: break
-        for c in all_pages(f"/{m['id']}/comments",tok,{"fields":"id,text,timestamp,from","limit":50},500):
+        for c in all_pages(f"/{m['id']}/comments",tok,{"fields":"id,text,timestamp,from,replies{from}","limit":50},500):
             h=hashlib.sha256(c["id"].encode()).hexdigest()[:16]
             if h in seen or not hit(c.get("text")) or str((c.get("from") or {}).get("id"))==uid: continue
             if dt.datetime.fromisoformat(c["timestamp"].replace("+0000","+00:00"))<cut: continue
-            try: api(f"/{uid}/messages",tok,body={"recipient":{"comment_id":c["id"]},"message":{"text":message(number(m.get("caption")),L)}}); sent+=1; print("DM 보냄")
+            if any(str((r.get("from") or {}).get("id"))==uid for r in (c.get("replies") or {}).get("data",[])): done.append(h); seen.add(h); continue # 이미 우리가 답한 댓글(예전 도구·직접 답글)
+            try:
+                api(f"/{uid}/messages",tok,body={"recipient":{"comment_id":c["id"]},"message":{"text":message(number(m.get("caption")),L)}}); sent+=1; print("DM 보냄")
+                if C.get("replies"):
+                    try: api(f"/{c['id']}/replies",tok,body={"message":random.choice(C["replies"])}); print("공개 답글 달음")
+                    except RuntimeError as e: print("답글 실패:",str(e)[:200])
             except RuntimeError as e: print("DM 실패:",str(e)[:200])
             done.append(h); seen.add(h)
             if sent>=C["max_per_run"]: break
