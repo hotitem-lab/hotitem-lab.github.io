@@ -1,23 +1,40 @@
 name: 인스타 자동 DM
+# 깃허브 예약 실행은 자주 밀리거나 빠져서, 한 번 켜지면 5시간 반 동안 3분마다 댓글을 보고
+# 끝날 때 스스로 다시 켠다. 예약 실행은 고리가 끊겼을 때 다시 살리는 용도.
 on:
   schedule:
-    - cron: "4-59/10 * * * *"
+    - cron: "4-59/30 * * * *"
   workflow_dispatch:
     inputs:
       peek: { type: boolean, default: false, description: "기존 답글 말투만 확인" }
-permissions: { contents: write }
-concurrency: { group: dm }
+      once: { type: boolean, default: false, description: "한 번만 돌고 끝내기" }
+permissions: { contents: write, actions: write }
+concurrency: { group: dm, cancel-in-progress: false }
 jobs:
   dm:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
-      - env: { IG_TOKEN: "${{ secrets.IG_TOKEN }}" }
-        run: python3 dm.py ${{ inputs.peek && '--peek' || '' }}
-      - if: always()
+      - name: 이미 도는 고리가 있으면 예약 실행은 바로 끝냄
+        id: gate
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          n=$(gh run list -R "$GITHUB_REPOSITORY" -w dm.yml -s in_progress --json databaseId -q "[.[]|select(.databaseId!=${{ github.run_id }})]|length")
+          if [ "${{ github.event_name }}" = schedule ] && [ "$n" != 0 ]; then echo skip=1 >> "$GITHUB_OUTPUT"; fi
+      - if: steps.gate.outputs.skip != '1'
+        env: { IG_TOKEN: "${{ secrets.IG_TOKEN }}" }
         run: |
           git config user.name bot && git config user.email bot@users.noreply.github.com
-          git add state.json token.enc 2>/dev/null || true
-          git diff --cached --quiet && exit 0
-          git commit -qm "DM 기록" && (git push -q || (git pull -q --rebase && git push -q))
+          save() { git add state.json token.enc 2>/dev/null || true; git diff --cached --quiet && return 0
+                   git commit -qm "DM 기록" && (git push -q || (git pull -q --rebase && git push -q)) || true; }
+          end=$((SECONDS+19500))
+          while :; do
+            python3 dm.py ${{ inputs.peek && '--peek' || '' }} || echo "이번 회차 실패, 다음 회차에 다시 시도"
+            save
+            if [ "${{ inputs.peek }}" = true ] || [ "${{ inputs.once }}" = true ] || [ $SECONDS -ge $end ]; then break; fi
+            sleep 180; git pull -q --rebase || true
+          done
+      - if: steps.gate.outputs.skip != '1' && !inputs.peek && !inputs.once
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh workflow run dm.yml -R "$GITHUB_REPOSITORY"
