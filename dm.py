@@ -1,9 +1,9 @@
 """인스타 댓글 자동 DM: 최근 7일 게시물에 키워드 댓글이 달리면 그 영상의 상품 링크를 DM(비공개 답장)으로 보낸다.
-GitHub Actions가 10분마다 실행. 필요한 비밀값: IG_TOKEN (인스타 로그인 API 액세스 토큰)
+GitHub Actions가 10분마다 실행. 필요한 비밀값: IG_TOKEN (Meta 앱에서 만든 시스템 사용자 토큰, 또는 인스타 로그인 토큰)
 토큰은 7일마다 자동 연장해서 token.enc 에 암호화해 둔다 (열쇠는 IG_TOKEN 비밀값)."""
 import datetime as dt,hashlib,json,os,pathlib,re,subprocess,sys,time,urllib.error,urllib.parse,urllib.request
 R=pathlib.Path(__file__).parent; C=json.loads((R/"dm.json").read_text("utf-8")); ST=R/"state.json"; TK=R/"token.enc"
-G=f"https://graph.instagram.com/{C['api_version']}"; UTC=dt.timezone.utc
+G=f"https://graph.instagram.com/{C['api_version']}"; FB=f"https://graph.facebook.com/{C['api_version']}"; UTC=dt.timezone.utc
 def now(): return dt.datetime.now(UTC)
 def secret():
     v=os.environ.get("IG_TOKEN","").strip()
@@ -18,8 +18,9 @@ def load_token():
         except subprocess.CalledProcessError: print("저장된 토큰을 못 열어서 비밀값 토큰을 씁니다.")
     return secret()
 def save_token(t): TK.write_bytes(ssl([],t.encode(),hashlib.sha256(secret().encode()).hexdigest()))
-def api(path,tok,params=None,body=None,base=G):
-    url=(path if path.startswith("http") else base+path)
+BASE=[G]
+def api(path,tok,params=None,body=None,base=None):
+    url=(path if path.startswith("http") else (base or BASE[0])+path)
     if params: url+=("&" if "?" in url else "?")+urllib.parse.urlencode(params)
     h={"Authorization":"Bearer "+tok}
     if body is not None: h["Content-Type"]="application/json"
@@ -31,7 +32,9 @@ def api(path,tok,params=None,body=None,base=G):
             msg=e.read()[:400].decode("utf-8","replace")
             if e.code>=500 and i<2: time.sleep(5); continue
             raise RuntimeError(f"{e.code} {msg}")
+def ig_login(tok): return tok.startswith("IG") # 인스타 로그인 토큰(60일, 연장 필요) / 아니면 시스템 사용자 토큰(만료 없음, graph.facebook.com)
 def refresh(tok,st):
+    if not ig_login(tok): return tok
     last=st.get("refreshed")
     if last and now()-dt.datetime.fromisoformat(last)<dt.timedelta(days=C["refresh_days"]): return tok
     r=api("https://graph.instagram.com/refresh_access_token",tok,{"grant_type":"ig_refresh_token","access_token":tok})
@@ -59,9 +62,11 @@ def all_pages(path,tok,params,limit):
         r=api(nxt,tok)
 def run():
     secret(); st=json.loads(ST.read_text("utf-8")) if ST.exists() else {}; done=st.setdefault("done",[]); seen=set(done); before=json.dumps(st)
-    tok=refresh(load_token(),st); me=api("/me",tok,{"fields":"user_id,username"}); uid=str(me.get("user_id") or me["id"])
+    tok=refresh(load_token(),st)
+    if ig_login(tok): me=api("/me",tok,{"fields":"user_id,username"}); uid=str(me.get("user_id") or me["id"])
+    else: BASE[0]=FB; uid=str(C["ig_user_id"])
     L=links(); cut=now()-dt.timedelta(days=7); sent=0
-    for m in all_pages("/me/media",tok,{"fields":"id,caption,timestamp","limit":25},C["max_media"]):
+    for m in all_pages(f"/{uid}/media",tok,{"fields":"id,caption,timestamp","limit":25},C["max_media"]):
         if dt.datetime.fromisoformat(m["timestamp"].replace("+0000","+00:00"))<cut: break
         for c in all_pages(f"/{m['id']}/comments",tok,{"fields":"id,text,timestamp,from","limit":50},500):
             h=hashlib.sha256(c["id"].encode()).hexdigest()[:16]
