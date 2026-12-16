@@ -80,4 +80,15 @@ def run():
     st["done"]=done[-3000:]
     if json.dumps(st)!=before: ST.write_text(json.dumps(st,indent=0),"utf-8") # 바뀐 게 있을 때만 저장(커밋 줄이기)
     print(f"확인 완료, 보낸 DM {sent}개")
-if __name__=="__main__": run()
+def peek():
+    """우리 계정이 단 기존 답글 문구만 출력(말투 확인용). 공개 로그라 다른 사람 댓글·이름은 출력하지 않는다."""
+    secret(); tok=load_token()
+    if ig_login(tok): uid=str(api("/me",tok,{"fields":"user_id"}).get("user_id"))
+    else: BASE[0]=FB; uid=str(C["ig_user_id"])
+    n=0
+    for m in all_pages(f"/{uid}/media",tok,{"fields":"id,timestamp","limit":25},40):
+        for c in all_pages(f"/{m['id']}/comments",tok,{"fields":"id,replies{text,from}","limit":50},200):
+            for r in (c.get("replies") or {}).get("data",[]):
+                if str((r.get("from") or {}).get("id"))==uid: print("우리 답글:",r.get("text","")[:120]); n+=1
+    print(f"게시물 확인 끝, 우리 답글 {n}개")
+if __name__=="__main__": peek() if "--peek" in sys.argv else run()
