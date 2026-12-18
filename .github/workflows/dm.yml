@@ -23,7 +23,7 @@ jobs:
           n=$(gh run list -R "$GITHUB_REPOSITORY" -w dm.yml -s in_progress --json databaseId -q "[.[]|select(.databaseId!=${{ github.run_id }})]|length")
           if [ "${{ github.event_name }}" = schedule ] && [ "$n" != 0 ]; then echo skip=1 >> "$GITHUB_OUTPUT"; fi
       - if: steps.gate.outputs.skip != '1'
-        env: { IG_TOKEN: "${{ secrets.IG_TOKEN }}" }
+        env: { IG_TOKEN: "${{ secrets.IG_TOKEN }}", AUTO_TOKEN: "${{ secrets.AUTO_TOKEN }}" }
         run: |
           git config user.name bot && git config user.email bot@users.noreply.github.com
           save() { git add state.json token.enc 2>/dev/null || true; git diff --cached --quiet && return 0
@@ -31,6 +31,7 @@ jobs:
           end=$((SECONDS+19500))
           while :; do
             python3 dm.py ${{ inputs.peek && '--peek' || '' }} || echo "이번 회차 실패, 다음 회차에 다시 시도"
+            python3 tick.py || true
             save
             if [ "${{ inputs.peek }}" = true ] || [ "${{ inputs.once }}" = true ] || [ $SECONDS -ge $end ]; then break; fi
             sleep 180; git pull -q --rebase || true
