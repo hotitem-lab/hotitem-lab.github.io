@@ -28,6 +28,7 @@ jobs:
           git config user.name bot && git config user.email bot@users.noreply.github.com
           save() { git add state.json token.enc 2>/dev/null || true; git diff --cached --quiet && return 0
                    git commit -qm "DM 기록" && (git push -q || (git pull -q --rebase && git push -q)) || true; }
+          python3 tick.py --check
           end=$((SECONDS+19500))
           while :; do
             python3 dm.py ${{ inputs.peek && '--peek' || '' }} || echo "이번 회차 실패, 다음 회차에 다시 시도"

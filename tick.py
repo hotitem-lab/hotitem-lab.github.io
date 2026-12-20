@@ -26,5 +26,12 @@ def main(now=None):
         if not runs("youtube.yml",iso(now-dt.timedelta(minutes=29))):
             api("/actions/workflows/youtube.yml/dispatches",{"ref":"main","inputs":{"hours":"12"}}); print("시계: 유튜브 첫 댓글·썸네일 확인 시작")
 if __name__=="__main__":
+    import sys
+    if "--check" in sys.argv:
+        try:
+            if not os.environ.get("AUTO_TOKEN"): print("시계 열쇠: 없음")
+            else: api("/actions/workflows/make.yml/runs?per_page=1"); print("시계 열쇠: 확인됨")
+        except Exception as e: print("시계 열쇠: 실패", type(e).__name__, getattr(e,"code",""))
+        sys.exit(0)
     try: main()
     except Exception as e: print("시계 오류:",type(e).__name__)
