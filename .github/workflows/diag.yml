@@ -1,0 +1,11 @@
+name: 메타 접속 진단
+on: { workflow_dispatch: {} }
+permissions: { contents: read }
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - env: { IG_TOKEN: "${{ secrets.IG_TOKEN }}" }
+        run: python3 diag.py
