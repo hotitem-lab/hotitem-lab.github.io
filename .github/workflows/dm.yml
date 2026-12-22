@@ -1,5 +1,5 @@
 name: 인스타 자동 DM
-# 깃허브 예약 실행은 자주 밀리거나 빠져서, 한 번 켜지면 5시간 반 동안 3분마다 댓글을 보고
+# 깃허브 예약 실행은 자주 밀리거나 빠져서, 한 번 켜지면 5시간 반 동안 10분마다 댓글을 보고
 # 끝날 때 스스로 다시 켠다. 예약 실행은 고리가 끊겼을 때 다시 살리는 용도.
 on:
   schedule:
@@ -31,11 +31,16 @@ jobs:
           python3 tick.py --check
           end=$((SECONDS+19500))
           while :; do
-            python3 dm.py ${{ inputs.peek && '--peek' || '' }} || echo "이번 회차 실패, 다음 회차에 다시 시도"
+            # 메타가 '접속 막힘'을 돌려주면 1시간 동안 더 부르지 않는다(계속 두드리면 더 오래 막힘)
+            if [ $SECONDS -ge ${pause:-0} ]; then
+              python3 dm.py ${{ inputs.peek && '--peek' || '' }} > out.txt 2>&1 || echo "이번 회차 실패, 다음 회차에 다시 시도"
+              grep -vE '^\s+(File|~|\^|raise|return|with|response)' out.txt | tail -5
+              if grep -q "API access blocked" out.txt; then pause=$((SECONDS+3600)); echo "메타가 접속을 막아 1시간 쉼"; fi
+            fi
             python3 tick.py || true
             save
             if [ "${{ inputs.peek }}" = true ] || [ "${{ inputs.once }}" = true ] || [ $SECONDS -ge $end ]; then break; fi
-            sleep 180; git pull -q --rebase || true
+            sleep 600; git pull -q --rebase || true
           done
       - if: steps.gate.outputs.skip != '1' && !inputs.peek && !inputs.once
         env: { GH_TOKEN: "${{ github.token }}" }
