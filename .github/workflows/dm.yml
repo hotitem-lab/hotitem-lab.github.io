@@ -26,7 +26,7 @@ jobs:
         env: { IG_TOKEN: "${{ secrets.IG_TOKEN }}", AUTO_TOKEN: "${{ secrets.AUTO_TOKEN }}" }
         run: |
           git config user.name bot && git config user.email bot@users.noreply.github.com
-          save() { git add state.json token.enc 2>/dev/null || true; git diff --cached --quiet && return 0
+          save() { for f in state.json token.enc; do if [ -f "$f" ]; then git add "$f"; fi; done; git diff --cached --quiet && return 0
                    git commit -qm "DM 기록" && (git push -q || (git pull -q --rebase && git push -q)) || true; }
           python3 tick.py --check
           end=$((SECONDS+19500))
